@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
 import type { ApiError, ApiErrorCode } from '@todo-zone/shared';
+import { databaseFailure, failureMessage, logFailure } from './db/failures.ts';
 
 // 오류 응답 형식은 docs/API-SPEC.md 1.1. message는 화면에 그대로 보여 줄 한글 문장이다.
 
@@ -37,6 +38,12 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(400).json(body('VALIDATION', '요청 형식이 올바르지 않아요.'));
     return;
   }
-  console.error(err);
+  const failure = databaseFailure(err);
+  logFailure(err, 'request');
+  res.set('Cache-Control', 'no-store');
+  if (failure) {
+    res.status(503).json(body(failure, failureMessage));
+    return;
+  }
   res.status(500).json(body('INTERNAL', '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
 };

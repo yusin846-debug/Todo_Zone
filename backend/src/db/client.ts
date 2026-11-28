@@ -25,7 +25,12 @@ export async function openDb(url: string, authToken?: string, applyMigrations = 
   }
   const client = createClient({ url, authToken });
   const db = drizzle(client, { schema });
-  if (applyMigrations) await migrate(db, { migrationsFolder: MIGRATIONS });
-  await client.execute('PRAGMA foreign_keys = ON');
-  return Object.assign(db, { $client: client, $remote: url.startsWith('libsql://') });
+  try {
+    if (applyMigrations) await migrate(db, { migrationsFolder: MIGRATIONS });
+    await client.execute('PRAGMA foreign_keys = ON');
+    return Object.assign(db, { $client: client, $remote: url.startsWith('libsql://') });
+  } catch (error) {
+    client.close();
+    throw error;
+  }
 }
