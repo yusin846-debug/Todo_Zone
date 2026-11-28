@@ -48,6 +48,8 @@
 - Agent 요청의 자동 CREATE TABLE을 읽기 전용 스키마 검사로 변경. 누락은 명시적 오류로 드러내고 0008 마이그레이션으로 준비.
 - `db:diagnose`: SELECT만으로 연결·스키마·9개 마이그레이션 이력 검사, 토큰 만료 참고 상태, 10초 제한, 비밀 출력 없음.
 - `db:migrate:remote`: URL/토큰 누락 시 중단하여 로컬 SQLite를 실수로 마이그레이션하는 문제 방지. 기존 SQL 파일과 운영 데이터는 변경하지 않음.
+- Preview에서 확인한 Vercel TypeScript 7 임시 tsconfig의 Node 타입 탐색 오류(`TS2688`)를 명시적 `typeRoots`로 보정. 같은 임시 설정으로 로컬 재현 후 회귀 테스트 추가.
+- 초기 패치의 Preview 점검 중 발견한 `res.set is not a function`을 수정. Express 초기화 전의 Vercel 응답에 네이티브 `setHeader`를 사용하며 Express 확장 메서드가 없는 응답 객체로도 검증.
 
 ## 검증과 남은 확인
 
@@ -55,7 +57,7 @@
 
 | 실행한 검사 | 결과 |
 |---|---|
-| `npm test` | 177건 통과: backend 97, frontend 80. 신규 회귀 32건 |
+| `npm test` | 178건 통과: backend 98, frontend 80. 신규 회귀 33건 |
 | `npm run typecheck` | 모든 workspace 통과 |
 | `npm run build` | shared + frontend 프로덕션 빌드 통과 |
 | `npx tsc -p tsconfig.json` | Vercel 서버용 TS import 변환을 포함한 컴파일 통과 |

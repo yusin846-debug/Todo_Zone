@@ -46,8 +46,7 @@ describe('Vercel initialization', () => {
   it('shares concurrent initialization, does not migrate, and retries after a transient failure', async () => {
     const { default: handler } = await import('../../api/index.ts');
     const response = () => {
-      const res = { set: vi.fn(), status: vi.fn(), json: vi.fn() };
-      res.set.mockReturnValue(res);
+      const res = { setHeader: vi.fn(), status: vi.fn(), json: vi.fn() };
       res.status.mockReturnValue(res);
       return res;
     };
@@ -68,6 +67,7 @@ describe('Vercel initialization', () => {
     reject(Object.assign(new Error('private database/token'), { code: 'ENOTFOUND' }));
     await requests;
     for (const res of [first, second]) {
+      expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
       expect(res.status).toHaveBeenCalledWith(503);
       expect(res.json).toHaveBeenCalledWith({
         error: { code: 'DB_UNAVAILABLE', message: expect.any(String) },

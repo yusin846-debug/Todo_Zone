@@ -27,9 +27,8 @@ export default async function handler(req: Request, res: Response) {
     (await app)(req, res);
   } catch (error) {
     const code = logFailure(error, 'initialize');
-    res
-      .set('Cache-Control', 'no-store')
-      .status(503)
-      .json({ error: { code, message: failureMessage } });
+    // Before createApp runs this is Vercel's native response, not an Express response.
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(503).json({ error: { code, message: failureMessage } });
   }
 }

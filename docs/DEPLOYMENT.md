@@ -4,6 +4,8 @@
 
 루트 `tsconfig.json`의 `rewriteRelativeImportExtensions`로 서버의 `.ts` import를 배포용 `.js` 경로로 변환한다. `@todo-zone/shared`의 런타임 export는 빌드된 `dist/index.js`, 타입 export는 `src/index.ts`다. Vercel에서 Build Command를 별도로 지정했다면 `npm run build`로 바꾸거나 override를 해제한다.
 
+루트 `typeRoots`는 저장소의 `node_modules/@types`를 가리킨다. Vercel의 TypeScript 7 빌더는 임시 디렉터리의 tsconfig를 사용하므로 이를 생략하면 `TS2688`(Node 타입 누락)이 발생할 수 있다. API 초기화 실패 응답은 Express 진입 전이므로 네이티브 `setHeader`를 사용한다.
+
 ## 서버 환경 변수
 
 Vercel Production에 아래 값을 등록한다. Preview는 별도 DB·인증 키를 사용하거나 미설정 상태로 둔다(미설정 시 API 503).
