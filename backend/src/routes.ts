@@ -10,6 +10,7 @@ import {
   type HealthResponse,
 } from '@todo-zone/shared';
 import type { Db } from './db/client.ts';
+import { checkDatabase } from './db/probe.ts';
 import { notFound } from './errors.ts';
 import { createArea, deleteArea, listAreas, updateArea } from './services/areas.ts';
 import { createCard, deleteCard, listCards, moveCardTo, updateCard } from './services/cards.ts';
@@ -21,9 +22,10 @@ import { createProject, deleteProject, listProjects, updateProject } from './ser
 export function apiRoutes(db: Db) {
   const r = Router();
 
-  r.get('/health', (_req, res) => {
+  r.get('/health', async (_req, res) => {
+    await checkDatabase(db.$client);
     const body: HealthResponse = { status: 'ok' };
-    res.json(body);
+    res.set('Cache-Control', 'no-store').json(body);
   });
 
   r.get('/board', async (_req, res) => {

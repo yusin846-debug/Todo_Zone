@@ -13,7 +13,8 @@ import {
   type Card,
 } from '@todo-zone/shared';
 import type { Db, Store } from '../db/client.ts';
-import { agentTurns, cards, projects } from '../db/schema.ts';
+import { agentLimits, agentTurns, cards, projects } from '../db/schema.ts';
+import { checkDatabase } from '../db/probe.ts';
 import { listCards } from '../services/cards.ts';
 import { listProjects } from '../services/projects.ts';
 import { listAreas } from '../services/areas.ts';
@@ -47,16 +48,9 @@ async function latest(db: Store, conversationId: string) {
   )[0];
 }
 
-/** Additive, idempotent setup also supports Vercel's no-file-migrations runtime. */
+/** Validate migration 0008 without creating schema during a request. */
 export async function ensureAgentTables(db: Db) {
-  await db.$client.batch(
-    [
-      `CREATE TABLE IF NOT EXISTS agent_turns (id TEXT PRIMARY KEY NOT NULL, conversation_id TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL, expires_at INTEGER NOT NULL, approval_hash TEXT, result TEXT)`,
-      `CREATE UNIQUE INDEX IF NOT EXISTS agent_conversation_version ON agent_turns (conversation_id, version)`,
-      `CREATE TABLE IF NOT EXISTS agent_limits (id TEXT PRIMARY KEY NOT NULL, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)`,
-    ],
-    'write',
-  );
+  await checkDatabase(db.$client, [agentTurns, agentLimits]);
 }
 
 async function consumeQuota(db: Db) {

@@ -2,6 +2,7 @@ import { createHmac, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from '
 import { promisify } from 'node:util';
 import type { Request, RequestHandler } from 'express';
 import type { Db } from './db/client.ts';
+import { ConfigurationError } from './db/failures.ts';
 
 const scrypt = promisify(nodeScrypt);
 const COOKIE = 'todo_zone_session';
@@ -21,7 +22,7 @@ export function deploymentAuth(env = process.env): AuthConfig | undefined {
     !/^scrypt:[a-f0-9]{32}:[a-f0-9]{128}$/.test(env.AUTH_PASSWORD_HASH ?? '') ||
     (env.AUTH_SESSION_SECRET?.length ?? 0) < 32
   ) {
-    throw new Error('로그인 환경 변수 AUTH_PASSWORD_HASH / AUTH_SESSION_SECRET가 필요합니다.');
+    throw new ConfigurationError('AUTH_CONFIG_INVALID');
   }
   return {
     passwordHash: env.AUTH_PASSWORD_HASH!,
