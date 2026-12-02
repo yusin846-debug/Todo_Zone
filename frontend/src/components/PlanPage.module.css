@@ -34,3 +34,13 @@
 .slot select[data-status="일정 협의 중"] { background:var(--c-gold); }
 .slot select[data-status="조건부"] { background:var(--c-salmon); }
 @media(max-width:700px){ .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .slot { grid-template-columns:60px minmax(0,1fr) auto; } }
+
+.metrics { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.slot select[data-status="모청+설선물"], .giftRow select[data-status="모청+설선물"] { background:var(--c-gold); color:var(--ink); }
+.giftGroups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.giftRow { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line); font-size:14px; }
+.giftRow small { display:block; color:var(--paper-muted); font-size:12px; margin-top:4px; }
+.giftRow select,.giftRow span { flex-shrink:0; font:inherit; font-size:12px; border:1px solid transparent; border-radius:var(--radius-pill); padding:5px 8px; background:var(--c-salmon); color:var(--ink); }
+.giftRow select[data-status="완료"] { background:var(--c-sage); }
+.notes h3 { margin-top:24px; }
+@media(max-width:800px){ .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); } .giftGroups { grid-template-columns:1fr; } }
