@@ -6,6 +6,7 @@ import type { Db } from './db/client.ts';
 import { errorHandler } from './errors.ts';
 import { apiRoutes } from './routes.ts';
 import { authHandlers, type AuthConfig } from './auth.ts';
+import { planSyncReady, readPlanOverrides, savePlanOverrides, initializePlanSync } from './services/plan-sync.ts';
 
 // 서버 설정만 담당한다. 포트에 붙이는 일은 index.ts가 한다 (테스트에서 app만 쓰기 위해).
 export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
@@ -17,7 +18,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
     app.post('/api/auth/login', handlers.login);
     app.post('/api/auth/logout', handlers.logout);
     // Read-only capability: no session, board, agent or mutation access.
-    app.post('/api/plan/share', (req, res) => {
+    app.post('/api/plan/share', async (req, res) => {
       res.set('Cache-Control', 'private, no-store');
       res.set('Referrer-Policy', 'no-referrer');
       const token = req.body?.token;
@@ -27,7 +28,12 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
           !timingSafeEqual(createHash('sha256').update(token).digest(), Buffer.from(hash, 'hex'))) {
         return res.status(403).json({ error: { code: 'FORBIDDEN', message: '유효하지 않은 공유 링크예요.' } });
       }
-      try { return res.json({ plan: readPlan(true) }); }
+      try { 
+        const plan = readPlan(true);
+        const syncReady = await planSyncReady(db);
+        const overrides = syncReady ? await readPlanOverrides(db, plan) : {};
+        return res.json({ plan, syncReady, overrides });
+      }
       catch { return res.status(500).json({ error: { code: 'INTERNAL', message: '계획을 불러오지 못했어요.' } }); }
     });
     app.use('/api', handlers.guard);
@@ -36,10 +42,32 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
       res.set('Cache-Control', 'no-store').json({ required: false, authenticated: true }),
     );
   }
-  app.get('/api/plan', (_req, res) => {
+  app.get('/api/plan', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    try { return res.json({ plan: auth ? readPlan(false) : null }); }
+    try {
+      const plan = auth ? readPlan(false) : null;
+      const syncReady = !!auth && await planSyncReady(db);
+      const overrides = syncReady ? await readPlanOverrides(db, plan) : {};
+      return res.json({ plan, syncReady, overrides });
+    }
     catch { return res.status(500).json({ error: { code: 'INTERNAL', message: '계획을 불러오지 못했어요.' } }); }
+  });
+  // Explicit, owner-authorized initialization only. Normal reads never run DDL.
+  app.post('/api/plan/sync', async (req, res) => {
+    if (!auth) return res.sendStatus(403);
+    const plan = readPlan(false);
+    if (!plan) return res.sendStatus(404);
+    await initializePlanSync(db);
+    await savePlanOverrides(db, plan, req.body?.overrides, true);
+    return res.json({ plan, syncReady: true, overrides: await readPlanOverrides(db, plan) });
+  });
+  app.patch('/api/plan/status', async (req, res) => {
+    if (!auth) return res.sendStatus(403);
+    const plan = readPlan(false);
+    if (!plan) return res.sendStatus(404);
+    if (!(await planSyncReady(db))) return res.status(409).json({error:{code:'VALIDATION',message:'먼저 계획 동기화를 시작해 주세요.'}});
+    await savePlanOverrides(db, plan, req.body?.overrides, false);
+    return res.json({ plan, syncReady: true, overrides: await readPlanOverrides(db, plan) });
   });
   app.use('/api/agent', agentRoutes(db, planner));
   app.use('/api', apiRoutes(db));

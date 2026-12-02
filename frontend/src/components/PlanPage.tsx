@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { request } from '../api/client.ts';
 import styles from './PlanPage.module.css';
@@ -9,6 +9,7 @@ type GiftRecipient = { name: string; relation: string; region: string; note: str
 type PeopleIndex = { bySlot: Record<string, string[]>; incomplete: string[]; nonPeople: string[] };
 type Plan = { title: string; subtitle: string; sheetUrl: string; days: Day[]; notes: string[]; completed?: Slot[]; gifts?: { fixed: GiftRecipient[]; conditional: GiftRecipient[] }; people?: PeopleIndex };
 type Override = { base: string; status: string };
+type PlanResponse = { plan: Plan | null; syncReady?: boolean; overrides?: Record<string, Override> };
 const STORAGE = 'todo-zone-plan-status-v1';
 const GIFT = '모청+설선물';
 const STATUSES = ['가안', '일정 협의 중', '확정', '조건부', '완료', GIFT];
@@ -30,32 +31,46 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
   const [filter, setFilter] = useState('all');
   const [month, setMonth] = useState('all');
   const [search, setSearch] = useState('');
-  const [overrides, setOverrides] = useState(() => readOnly ? {} : readOverrides());
-  const [storageError, setStorageError] = useState(false);
+  const [legacy, setLegacy] = useState(() => readOnly ? {} : readOverrides());
+  const qc = useQueryClient();
+  const key = readOnly ? ['shared-plan', shareToken] : ['plan'];
   const q = useQuery({
-    queryKey: readOnly ? ['shared-plan', shareToken] : ['plan'],
+    queryKey: key,
     queryFn: () => readOnly
-      ? request<{ plan: Plan | null }>('POST', '/api/plan/share', { token: shareToken })
-      : request<{ plan: Plan | null }>('GET', '/api/plan'),
+      ? request<PlanResponse>('POST', '/api/plan/share', { token: shareToken })
+      : request<PlanResponse>('GET', '/api/plan'),
     gcTime: 0,
     retry: false,
+    refetchInterval: readOnly ? 10000 : false,
+    refetchOnWindowFocus: true,
+  });
+  const sync = useMutation({
+    mutationFn: (payload: { importing: boolean; overrides: Record<string,Override> }) =>
+      request<PlanResponse>(payload.importing ? 'POST' : 'PATCH', payload.importing ? '/api/plan/sync' : '/api/plan/status', {overrides:payload.overrides}),
+    onSuccess: async (data,payload) => {
+      await qc.cancelQueries({queryKey:key});
+      qc.setQueryData(key,data);
+      if(payload.importing) {
+        try { localStorage.removeItem(STORAGE); } catch { /* keep server data authoritative */ }
+        setLegacy({});
+      }
+    },
   });
   if (q.isPending) return <main className={styles.page}>계획 불러오는 중…</main>;
   if (q.isError) return <main className={styles.page}><p role="alert">계획을 불러오지 못했어요.</p><button onClick={() => void q.refetch()}>다시 시도</button></main>;
   const plan = q.data.plan;
   if (!plan) return <main className={styles.page}><h1>Plan</h1><p>아직 등록된 계획이 없어요.</p></main>;
+  const syncReady = q.data.syncReady === true;
+  const hasLegacy = Object.keys(legacy).length > 0;
+  const needsImport = !readOnly && (!syncReady || hasLegacy);
+  const overrides = {...(!readOnly ? legacy : {}), ...(q.data.overrides ?? {})};
   function statusOf(slot: Slot) {
     const override = overrides[slotKey(slot)];
     return override?.base === slot[2] && STATUSES.includes(override.status) ? override.status : slot[2];
   }
   function changeStatus(slot: Slot, status: string) {
-    if (readOnly || !STATUSES.includes(status)) return;
-    const next = { ...overrides, [slotKey(slot)]: { base: slot[2], status } };
-    try {
-      localStorage.setItem(STORAGE, JSON.stringify(next));
-      setOverrides(next);
-      setStorageError(false);
-    } catch { setStorageError(true); }
+    if (readOnly || needsImport || sync.isPending || !STATUSES.includes(status)) return;
+    sync.mutate({importing:false,overrides:{[slotKey(slot)]:{base:slot[2],status}}});
   }
   const completed = plan.completed ?? [];
   const gifts = plan.gifts ?? { fixed: [], conditional: [] };
@@ -142,10 +157,12 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
         {(filter!=='all'||month!=='all'||search) && <button type="button" onClick={()=>{setFilter('all');setMonth('all');setSearch('');}}>전체 보기</button>}
       </div>
     </section>
-    {storageError && <p role="alert">상태를 저장하지 못했어요. 브라우저 저장 설정을 확인해 주세요.</p>}
+    {needsImport && <section className={styles.notes}><h2>공유 동기화 시작</h2><p className={styles.hint}>이 기기의 기존 상태를 서버에 한 번 옮기면 다혜의 공유 화면과 같은 상태를 봅니다. 다른 기기에 이미 저장된 서버 상태는 덮어쓰지 않습니다.</p><div className={styles.listControls}><button type="button" disabled={sync.isPending} onClick={()=>sync.mutate({importing:true,overrides:legacy})}>{sync.isPending?'이전 중…':'동기화 시작 · 기존 상태 이전'}</button></div></section>}
+    {readOnly && !syncReady && <p className={styles.hint}>관리자가 동기화를 시작하기 전까지 최초 계획 상태가 표시됩니다.</p>}
+    {sync.isError && <p role="alert">상태를 서버에 저장하지 못했어요. 이전 상태는 그대로 유지됩니다. 다시 시도해 주세요.</p>}
     {months.filter(m => filtered.some(day=>day.date.startsWith(m))).map(m => <section key={m} className={styles.monthSection}><h3>{monthLabel(m)}</h3><div className={styles.days}>{filtered.filter(day=>day.date.startsWith(m)).map(day => <article key={day.date} className={styles.day}>
       <header><time dateTime={day.date}>{new Date(day.date+'T00:00:00+09:00').toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'})}</time><span>{day.region}</span></header>
-      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : readOnly ? <span data-status={statusOf(slot)}>{statusOf(slot)}</span> : <select aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
+      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : readOnly ? <span data-status={statusOf(slot)}>{statusOf(slot)}</span> : <select disabled={needsImport||sync.isPending} aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
     </article>)}</div></section>)}
     {visibleCompleted.length>0 && <section className={styles.notes}><h2>Completed · 기존 청모 완료</h2><p className={styles.hint}>완료 날짜가 확인되지 않은 모임</p>{visibleCompleted.map(([time,person],i)=><div className={styles.slot} key={i}><time>{time}</time><div>{person}</div><span data-status="완료">완료</span></div>)}</section>}
     {visibleGifts.length > 0 && <section className={styles.notes}>
@@ -154,12 +171,12 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
       <div className={styles.giftGroups}>{Array.from(new Set(visibleGifts.map(p => p.relation))).map(relation => {
         const people = visibleGifts.filter(p => p.relation === relation);
         return people.length > 0 && <article key={relation} className={styles.day}><header><strong>{relation}</strong><span>{people.length}명</span></header>
-          {people.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.region}{p.note ? ' · ' + p.note : ''}</small></div><select disabled={readOnly} aria-label={p.name+' 설 선물 상태'} value={giftDone(p) ? '완료' : GIFT} data-status={giftDone(p) ? '완료' : GIFT} onChange={e=>changeStatus(giftSlot(p),e.target.value)}><option value={GIFT}>{GIFT}</option><option value="완료">완료</option></select></div>)}
+          {people.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.region}{p.note ? ' · ' + p.note : ''}</small></div><select disabled={readOnly||needsImport||sync.isPending} aria-label={p.name+' 설 선물 상태'} value={giftDone(p) ? '완료' : GIFT} data-status={giftDone(p) ? '완료' : GIFT} onChange={e=>changeStatus(giftSlot(p),e.target.value)}><option value={GIFT}>{GIFT}</option><option value="완료">완료</option></select></div>)}
         </article>;
       })}</div>
     </section>}
     {visibleCandidates.length > 0 && <section className={styles.notes}><h2>설 선물 조건부 명단 · {visibleCandidates.length}명</h2><p className={styles.hint}>대면 또는 초대 여부 확인 후 전달 결정</p><div className={styles.giftGroups}>{visibleCandidates.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.relation} · {p.note}</small></div><span>조건부</span></div>)}</div></section>}
     {!filtered.length && !visibleCompleted.length && !visibleGifts.length && !visibleCandidates.length && <p className={styles.hint}>해당 조건의 일정이 없어요.</p>}
-    {!readOnly && <details className={styles.notes}><summary>관리 메모 및 저장 안내</summary><p className={styles.hint}>상태 변경은 이 브라우저에 저장되며 명단 관리표와 자동 동기화되지 않습니다.</p><ul>{plan.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
+    {!readOnly && <details className={styles.notes}><summary>관리 메모 및 저장 안내</summary><p className={styles.hint}>상태 변경은 서버에 저장되어 공유 링크와 동기화됩니다. 구글 시트는 별도 관리표입니다.</p><ul>{plan.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
   </main>;
 }
