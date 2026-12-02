@@ -25,3 +25,12 @@
 .notes h2 { margin:0; font-family:var(--font-display); font-size:20px; }
 .notes ul { color:var(--paper-muted); padding-left:20px; line-height:1.7; }
 @media(max-width:700px){ .page { padding:24px 14px 48px; } .days { grid-template-columns:1fr; } .metrics { gap:6px; } .metrics div { padding:12px; } }
+
+.metrics { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.hint { color:var(--paper-muted); font-size:13px; margin:0 0 16px; }
+.slot select { max-width:100%; font:inherit; font-size:12px; border:1px solid transparent; border-radius:var(--radius-pill); padding:5px 6px; cursor:pointer; background:var(--c-mist); color:var(--ink); }
+.slot select:focus-visible { outline:2px solid var(--paper); outline-offset:2px; }
+.slot select[data-status="확정"], .slot span[data-status="완료"], .slot select[data-status="완료"] { background:var(--c-sage); color:var(--ink); }
+.slot select[data-status="일정 협의 중"] { background:var(--c-gold); }
+.slot select[data-status="조건부"] { background:var(--c-salmon); }
+@media(max-width:700px){ .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .slot { grid-template-columns:60px minmax(0,1fr) auto; } }

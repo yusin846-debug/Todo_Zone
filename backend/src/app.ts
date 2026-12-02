@@ -27,7 +27,9 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
     const raw = auth ? process.env.WEDDING_PLAN_JSON : undefined;
     if (!raw) return res.json({ plan: null });
     try {
-      return res.json({ plan: JSON.parse(raw) });
+      const plan = JSON.parse(raw);
+      const completed = JSON.parse(process.env.WEDDING_PLAN_COMPLETED_JSON ?? '[]');
+      return res.json({ plan: { ...plan, completed } });
     } catch {
       return res.status(500).json({ error: { code: 'INTERNAL', message: '계획을 불러오지 못했어요.' } });
     }
