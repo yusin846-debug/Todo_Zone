@@ -27,6 +27,8 @@ function slotKey(slot: Slot) {
 
 export function PlanPage() {
   const [filter, setFilter] = useState('all');
+  const [month, setMonth] = useState('all');
+  const [search, setSearch] = useState('');
   const [overrides, setOverrides] = useState(readOverrides);
   const [storageError, setStorageError] = useState(false);
   const q = useQuery({
@@ -56,9 +58,10 @@ export function PlanPage() {
   const gifts = plan.gifts ?? { fixed: [], conditional: [] };
   const giftSlot = (person: GiftRecipient): Slot => ['설 선물', person.name, GIFT];
   const giftDone = (person: GiftRecipient) => statusOf(giftSlot(person)) === '완료';
-  const slots = plan.days.flatMap(day => day[2]);
-  const counts = (status: string) => slots.filter(s => statusOf(s) === status).length + (status === '완료' ? completed.length + gifts.fixed.filter(giftDone).length : status === GIFT ? gifts.fixed.filter(p => !giftDone(p)).length : 0);
   const people = plan.people ?? { bySlot: {}, incomplete: [], nonPeople: [] };
+  const isPreparation = (slot: Slot) => people.nonPeople.includes(slot[1]);
+  const slots = plan.days.flatMap(day => day[2]).filter(slot => !isPreparation(slot));
+  const counts = (status: string) => slots.filter(s => statusOf(s) === status).length + (status === '완료' ? completed.length + gifts.fixed.filter(giftDone).length : status === GIFT ? gifts.fixed.filter(p => !giftDone(p)).length : 0);
   function headcount(status: string) {
     const names = new Set<string>();
     let incomplete = false;
@@ -76,35 +79,84 @@ export function PlanPage() {
     if (status === GIFT) gifts.fixed.filter(person => !giftDone(person)).forEach(person => names.add(person.name));
     return (incomplete ? '≥ ' : '') + names.size + '명';
   }
+  const stages = [
+    { status: '가안', label: '연락할 모임', detail: '첫 연락', tone: 'draft' },
+    { status: '일정 협의 중', label: '일정 협의 중', detail: '답변·일정 조율', tone: 'negotiating' },
+    { status: '확정', label: '일정 확정', detail: '약속 준비', tone: 'confirmed' },
+    { status: '완료', label: '완료', detail: '전달 마침', tone: 'done' },
+  ];
+  const choose = (status: string) => setFilter(current => current === status ? 'all' : status);
+  // The progress bar represents the in-person workflow, not gift fulfilment or conditional candidates.
+  const meetingCounts = stages.map(stage => slots.filter(slot => statusOf(slot) === stage.status).length + (stage.status === '완료' ? completed.length : 0));
+  const meetingTotal = meetingCounts.reduce((sum,n) => sum+n,0);
+  const meetingDone = meetingCounts[3] ?? 0;
+  const ratio = meetingTotal ? Math.round(meetingDone/meetingTotal*100) : 0;
+  const query = search.trim().toLocaleLowerCase('ko-KR');
+  const matches = (...values: string[]) => !query || values.join(' ').toLocaleLowerCase('ko-KR').includes(query);
+  const months = Array.from(new Set(plan.days.map(day => day[0].slice(0,7)))).sort();
   const filtered = plan.days.map(([date, region, entries]) => ({
-    date, region, entries: entries.filter(slot => filter === 'all' || statusOf(slot) === filter),
-  })).filter(day => day.entries.length > 0);
+    date, region, entries: entries.filter(slot => {
+      const statusMatch = filter === 'all' || (!isPreparation(slot) && statusOf(slot) === filter) || (isPreparation(slot) && filter === '기존');
+      return statusMatch && matches(date, region, slot[1], slot[0]);
+    }),
+  })).filter(day => day.entries.length > 0 && (month === 'all' || day.date.startsWith(month)));
+  const showUndated = month === 'all';
+  const visibleCompleted = showUndated && (filter === 'all' || filter === '완료') ? completed.filter(slot => matches(slot[1])) : [];
+  const visibleGifts = showUndated && (filter === 'all' || filter === GIFT || filter === '완료') ? gifts.fixed.filter(person => matches(person.name,person.relation,person.region,person.note) && (filter === 'all' || (filter === '완료' ? giftDone(person) : !giftDone(person)))) : [];
+  const visibleCandidates = showUndated && (filter === 'all' || filter === GIFT || filter === '조건부') ? gifts.conditional.filter(person => matches(person.name,person.relation,person.region,person.note)) : [];
+  const selectedLabel = filter === 'all' ? '전체 일정' : stages.find(s => s.status === filter)?.label ?? filter;
+  const monthLabel = (value: string) => value.slice(0,4)+'년 '+Number(value.slice(5))+'월';
   return <main className={styles.page}>
     <div className={styles.hero}><div><p className={styles.eyebrow}>PLAN / PRIVATE</p><h1>{plan.title}</h1><p>{plan.subtitle}</p></div>
     <a className={styles.link} href={plan.sheetUrl} target="_blank" rel="noopener noreferrer">명단 관리 ↗</a></div>
-    <div className={styles.metrics}>
-      {['가안','일정 협의 중','확정','조건부','완료',GIFT].map(status => <div key={status}><small>{status}</small><strong>{counts(status)}</strong><small className={styles.headcount}>{headcount(status)}</small></div>)}
-    </div>
-    <nav className={styles.filters} aria-label="계획 상태">{[['all','전체'],['가안','가안'],['일정 협의 중','일정 협의 중'],['확정','확정'],['조건부','조건부'],['완료','완료'],[GIFT,GIFT],['기존','기존 일정']].map(([value,label])=><button type="button" key={value} aria-pressed={filter===value} onClick={()=>setFilter(value!)}>{label}{value !== 'all' && value !== '기존' ? ' · ' + counts(value!) : ''}{value !== 'all' && value !== '기존' && <small className={styles.filterCount}>{headcount(value!)}</small>}</button>)}</nav>
-    <p className={styles.hint}>상태 태그를 눌러 변경하세요. 작은 숫자는 단계별 중복 제거 인원(조건부 후보 포함)이며, ≥는 구성원 미확정 그룹을 뜻합니다. 설 선물 후보 목록은 실제 계획에 배정되기 전까지 별도 집계합니다. 변경한 상태는 이 브라우저에 저장되며 명단 관리표와 자동 동기화되지 않습니다.</p>
+    <section className={styles.overview} aria-label="청첩장 모임 진행 현황">
+      <div className={styles.overviewHead}>
+        <div><p className={styles.eyebrow}>MEETING FLOW</p><h2>모임 진행 현황</h2></div>
+        <div className={styles.progressSummary}><strong>{ratio}%</strong><span>대면 모임 완료 · {meetingDone}/{meetingTotal}건</span></div>
+      </div>
+      <div className={styles.flowBar} role="img" aria-label={stages.map((stage,i)=>stage.label+' '+meetingCounts[i]+'건').join(', ')}>
+        {stages.map((stage,i)=> <span key={stage.status} data-tone={stage.tone} style={{flexGrow:meetingCounts[i] ?? 0,display:meetingCounts[i] ? undefined : 'none'}}/>)}
+      </div>
+      <div className={styles.flow} aria-label="진행 단계 필터">
+        {stages.map((stage,i)=><button type="button" key={stage.status} className={styles.stage} data-tone={stage.tone} aria-pressed={filter===stage.status} onClick={()=>choose(stage.status)}>
+          <span className={styles.stageLabel}><span className={styles.stageDot}/>{stage.label}{i<stages.length-1&&<span className={styles.stageArrow} aria-hidden="true">→</span>}</span>
+          <span className={styles.stageNumber}>{counts(stage.status)}<small>건</small><small className={styles.stagePeople}>{headcount(stage.status)}</small></span>
+          <span className={styles.stageDetail}>{stage.detail}</span>
+        </button>)}
+      </div>
+      <div className={styles.sideTracks}>
+        <button type="button" data-tone="conditional" aria-pressed={filter==='조건부'} onClick={()=>choose('조건부')}><span><strong>조건부</strong><small>대면 여부·권역 결정</small></span><span className={styles.trackCount}>{counts('조건부')}건 <small>{headcount('조건부')}</small></span></button>
+        <button type="button" data-tone="gift" aria-pressed={filter===GIFT} onClick={()=>choose(GIFT)}><span><strong>모청+설선물</strong><small>선물 준비·전달 관리</small></span><span className={styles.trackCount}>{headcount(GIFT)}<small>후보 {gifts.conditional.length}명 별도</small></span></button>
+      </div>
+      <p className={styles.dashboardNote}>진행 막대는 대면 모임 건수 기준 · 단계별 인원은 중복 제거한 후보 포함 인원 · ≥는 구성원 미확정 그룹</p>
+    </section>
+    <section className={styles.listToolbar} aria-label="일정 찾기">
+      <div><h2>{selectedLabel}</h2><p className={styles.hint}>상단 단계를 누르면 해당 목록만 보여요.</p></div>
+      <div className={styles.listControls}>
+        <input type="search" placeholder="이름·지역 검색" aria-label="이름 또는 지역 검색" value={search} onChange={e=>setSearch(e.target.value)}/>
+        <select aria-label="월 선택" value={month} onChange={e=>setMonth(e.target.value)}><option value="all">전체 기간</option>{months.map(m=><option value={m} key={m}>{monthLabel(m)}</option>)}</select>
+        <button type="button" aria-pressed={filter==='기존'} onClick={()=>choose('기존')}>기존 일정</button>
+        {(filter!=='all'||month!=='all'||search) && <button type="button" onClick={()=>{setFilter('all');setMonth('all');setSearch('');}}>전체 보기</button>}
+      </div>
+    </section>
     {storageError && <p role="alert">상태를 저장하지 못했어요. 브라우저 저장 설정을 확인해 주세요.</p>}
-    <div className={styles.days}>{filtered.map(day => <article key={day.date} className={styles.day}>
+    {months.filter(m => filtered.some(day=>day.date.startsWith(m))).map(m => <section key={m} className={styles.monthSection}><h3>{monthLabel(m)}</h3><div className={styles.days}>{filtered.filter(day=>day.date.startsWith(m)).map(day => <article key={day.date} className={styles.day}>
       <header><time dateTime={day.date}>{new Date(day.date+'T00:00:00+09:00').toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'})}</time><span>{day.region}</span></header>
-      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존' ? <span data-status="기존">기존</span> : <select aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
-    </article>)}</div>
-    {(filter==='all'||filter==='완료') && completed.length>0 && <section className={styles.notes}><h2>Completed · 기존 청모 완료</h2><p className={styles.hint}>완료 날짜가 확인되지 않은 모임</p>{completed.map(([time,person],i)=><div className={styles.slot} key={i}><time>{time}</time><div>{person}</div><span data-status="완료">완료</span></div>)}</section>}
-    {(filter === 'all' || filter === GIFT || filter === '완료') && gifts.fixed.length > 0 && <section className={styles.notes}>
-      <h2>모청+설선물 · {gifts.fixed.length}명</h2>
+      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : <select aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
+    </article>)}</div></section>)}
+    {visibleCompleted.length>0 && <section className={styles.notes}><h2>Completed · 기존 청모 완료</h2><p className={styles.hint}>완료 날짜가 확인되지 않은 모임</p>{visibleCompleted.map(([time,person],i)=><div className={styles.slot} key={i}><time>{time}</time><div>{person}</div><span data-status="완료">완료</span></div>)}</section>}
+    {visibleGifts.length > 0 && <section className={styles.notes}>
+      <h2>모청+설선물 명단</h2>
       <p className={styles.hint}>모바일 청첩장과 설 선물 전달 대상 · 전달을 마치면 완료로 변경하세요.</p>
-      <div className={styles.giftGroups}>{Array.from(new Set(gifts.fixed.map(p => p.relation))).map(relation => {
-        const people = gifts.fixed.filter(p => p.relation === relation && (filter === 'all' || (filter === '완료' ? giftDone(p) : !giftDone(p))));
+      <div className={styles.giftGroups}>{Array.from(new Set(visibleGifts.map(p => p.relation))).map(relation => {
+        const people = visibleGifts.filter(p => p.relation === relation);
         return people.length > 0 && <article key={relation} className={styles.day}><header><strong>{relation}</strong><span>{people.length}명</span></header>
           {people.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.region}{p.note ? ' · ' + p.note : ''}</small></div><select aria-label={p.name+' 설 선물 상태'} value={giftDone(p) ? '완료' : GIFT} data-status={giftDone(p) ? '완료' : GIFT} onChange={e=>changeStatus(giftSlot(p),e.target.value)}><option value={GIFT}>{GIFT}</option><option value="완료">완료</option></select></div>)}
         </article>;
       })}</div>
-      {filter !== '완료' && gifts.conditional.length > 0 && <><h3>조건부 대상 · {gifts.conditional.length}명</h3><p className={styles.hint}>대면 또는 초대 여부 확인 후 전달 결정</p><div className={styles.giftGroups}>{gifts.conditional.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.relation} · {p.note}</small></div><span>조건부</span></div>)}</div></>}
     </section>}
-    {!filtered.length && filter !== GIFT && !(filter==='완료' && (completed.length || gifts.fixed.some(giftDone))) && <p className={styles.hint}>해당 상태의 모임이 없어요.</p>}
-    <aside className={styles.notes}><h2>Notes</h2><ul>{plan.notes.map(note=><li key={note}>{note}</li>)}</ul></aside>
+    {visibleCandidates.length > 0 && <section className={styles.notes}><h2>설 선물 조건부 명단 · {visibleCandidates.length}명</h2><p className={styles.hint}>대면 또는 초대 여부 확인 후 전달 결정</p><div className={styles.giftGroups}>{visibleCandidates.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.relation} · {p.note}</small></div><span>조건부</span></div>)}</div></section>}
+    {!filtered.length && !visibleCompleted.length && !visibleGifts.length && !visibleCandidates.length && <p className={styles.hint}>해당 조건의 일정이 없어요.</p>}
+    <details className={styles.notes}><summary>관리 메모 및 저장 안내</summary><p className={styles.hint}>상태 변경은 이 브라우저에 저장되며 명단 관리표와 자동 동기화되지 않습니다.</p><ul>{plan.notes.map(note=><li key={note}>{note}</li>)}</ul></details>
   </main>;
 }

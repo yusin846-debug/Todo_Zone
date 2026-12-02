@@ -47,3 +47,51 @@
 
 .metrics .headcount { font-size:12px; color:var(--paper-muted); margin-top:3px; font-variant-numeric:tabular-nums; }
 .filterCount { font-size:11px; opacity:.78; margin-left:6px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+/* Compact interactive planning dashboard: one control per stage. */
+.overview { --flow-draft:#bacdd3; --flow-negotiating:#e0c285; --flow-confirmed:#9ebbb3; --flow-done:#bccbaa; padding:24px; border:1px solid var(--line); border-radius:24px; background:linear-gradient(130deg,rgba(188,203,170,.07),rgba(255,255,255,.025)); margin-bottom:32px; }
+.overviewHead { display:flex; gap:12px; justify-content:space-between; align-items:center; margin-bottom:18px; }
+.overviewHead h2,.listToolbar h2 { font-family:var(--font-display); font-size:clamp(21px,2.8vw,30px); margin:4px 0; line-height:1.25; }
+.progressSummary { display:flex; flex-direction:column; text-align:right; align-items:flex-end; gap:3px; }
+.progressSummary strong { font-family:var(--font-display); font-size:36px; line-height:1; color:var(--c-sage); font-variant-numeric:tabular-nums; }
+.progressSummary span { color:var(--paper-muted); font-size:12px; white-space:nowrap; }
+.flowBar { height:9px; border-radius:var(--radius-pill); display:flex; gap:3px; overflow:hidden; background:var(--line); margin-bottom:15px; }
+[data-tone="draft"] { --stage-color:var(--flow-draft); }
+[data-tone="negotiating"] { --stage-color:var(--flow-negotiating); }
+[data-tone="confirmed"] { --stage-color:var(--flow-confirmed); }
+[data-tone="done"] { --stage-color:var(--flow-done); }
+[data-tone="conditional"] { --stage-color:var(--c-salmon); }
+[data-tone="gift"] { --stage-color:var(--c-gold); }
+.flowBar span { background:var(--stage-color); flex-basis:0; min-width:0; }
+.flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+.stage { position:relative; min-width:0; text-align:left; padding:14px 14px 12px; border:1px solid var(--line); border-radius:14px; color:var(--paper); background:rgba(255,255,255,.035); cursor:pointer; font:inherit; }
+.stage[aria-pressed=true],.sideTracks button[aria-pressed=true] { border-color:var(--stage-color); background:rgba(255,255,255,.085); }
+.stage:hover,.sideTracks button:hover { border-color:var(--stage-color); }
+.stage:focus-visible,.sideTracks button:focus-visible,.listControls :is(button,input,select):focus-visible { outline:2px solid var(--c-mist); outline-offset:3px; }
+.stageLabel { display:flex; align-items:center; gap:6px; font-size:12px; line-height:1.3; color:var(--paper-muted); }
+.stageDot { flex:0 0 7px; height:7px; background:var(--stage-color); border-radius:50%; }
+.stageArrow { margin-left:auto; color:var(--paper-muted); opacity:.7; }
+.stageNumber { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px; margin:8px 0 4px; font-family:var(--font-display); font-size:35px; line-height:1.1; font-weight:700; color:var(--stage-color); font-variant-numeric:tabular-nums; }
+.stageNumber small { font-family:var(--font-body); color:var(--paper-muted); font-size:12px; font-weight:400; }
+.stageNumber .stagePeople { margin-left:auto; white-space:nowrap; }
+.stageDetail { color:var(--paper-muted); font-size:11px; }
+.sideTracks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-top:12px; }
+.sideTracks button { display:flex; text-align:left; align-items:center; justify-content:space-between; gap:12px; min-width:0; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:rgba(255,255,255,.02); color:var(--paper); font:inherit; cursor:pointer; }
+.sideTracks button strong,.sideTracks button small { display:block; }
+.sideTracks button strong { font-size:13px; }
+.sideTracks button small { font-size:11px; color:var(--paper-muted); margin-top:3px; font-weight:400; }
+.trackCount { font-size:19px; font-weight:700; color:var(--stage-color); text-align:right; white-space:nowrap; }
+.dashboardNote { font-size:11px; color:var(--paper-muted); margin:14px 0 0; line-height:1.5; }
+.listToolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+.listToolbar .hint { margin:3px 0; }
+.listControls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.listControls :is(input,select,button) { font:inherit; font-size:13px; background:var(--surface); color:var(--paper); border:1px solid var(--line); padding:9px 11px; border-radius:12px; }
+.listControls input { width:min(190px,100%); }
+.listControls input::placeholder { color:var(--paper-muted); }
+.listControls button { cursor:pointer; }
+.listControls button[aria-pressed=true] { color:var(--ink); background:var(--c-sage); }
+.monthSection { margin:0 0 22px; }
+.monthSection h3 { font-size:13px; color:var(--paper-muted); font-weight:600; margin:10px 0; }
+.notes summary { cursor:pointer; font-weight:600; }
+.notes[open] summary { margin-bottom:12px; }
+@media(max-width:720px){ .overview { padding:15px; margin-bottom:24px; } .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } .stage { padding:12px; } .stageNumber { font-size:30px; } .sideTracks { grid-template-columns:1fr; } .progressSummary strong { font-size:28px; } .progressSummary span { white-space:normal; } .listControls { width:100%; } .listControls input { flex:1 1 140px; } .stageArrow { display:none; } }
