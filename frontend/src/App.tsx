@@ -9,6 +9,7 @@ import { Board } from './components/Board.tsx';
 import { CardPanel } from './components/CardPanel.tsx';
 import { ProjectsPanel } from './components/ProjectsPanel.tsx';
 import { ReviewPage } from './components/ReviewPage.tsx';
+import { PlanPage } from './components/PlanPage.tsx';
 import { BoardSkeleton, ServerDown, Toast } from './components/Status.tsx';
 import { AreaBento, Footer, Header, Hero } from './components/Top.tsx';
 import { toDateKey } from './lib/dates.ts';
@@ -42,6 +43,7 @@ export function App() {
                 try {
                   await request('POST', '/api/auth/logout');
                   client.removeQueries({ queryKey: ['board'] });
+                  client.removeQueries({ queryKey: ['plan'] });
                   client.setQueryData(['session'], { required: true, authenticated: false });
                 } catch (err) {
                   setLogoutError(err instanceof Error ? err.message : '로그아웃하지 못했어요.');
@@ -83,7 +85,9 @@ function AuthenticatedApp({
     <>
       <Header view={view} onView={setView} onLogout={onLogout} />
       {logoutError && <p role="alert">{logoutError}</p>}
-      {board.isPending ? (
+      {view === 'plan' ? (
+        <PlanPage />
+      ) : board.isPending ? (
         <BoardSkeleton />
       ) : board.isError ? (
         board.error instanceof ApiRequestError && board.error.code === 'UNAUTHORIZED' ? (

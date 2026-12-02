@@ -21,6 +21,17 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
       res.set('Cache-Control', 'no-store').json({ required: false, authenticated: true }),
     );
   }
+  // Plans contain private owner data. Never bundle them into the public frontend.
+  app.get('/api/plan', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const raw = auth ? process.env.WEDDING_PLAN_JSON : undefined;
+    if (!raw) return res.json({ plan: null });
+    try {
+      return res.json({ plan: JSON.parse(raw) });
+    } catch {
+      return res.status(500).json({ error: { code: 'INTERNAL', message: '계획을 불러오지 못했어요.' } });
+    }
+  });
   app.use('/api/agent', agentRoutes(db, planner));
   app.use('/api', apiRoutes(db));
   app.use(errorHandler);

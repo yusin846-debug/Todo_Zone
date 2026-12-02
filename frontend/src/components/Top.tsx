@@ -34,6 +34,7 @@ export function Header({
           options={[
             { value: 'board', label: 'Board' },
             { value: 'review', label: 'Review' },
+            { value: 'plan', label: 'Plan' },
           ]}
           value={view}
           onChange={onView}
