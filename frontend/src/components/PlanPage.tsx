@@ -25,15 +25,18 @@ function slotKey(slot: Slot) {
   return (hash >>> 0).toString(16);
 }
 
-export function PlanPage() {
+export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
+  const readOnly = shareToken !== undefined;
   const [filter, setFilter] = useState('all');
   const [month, setMonth] = useState('all');
   const [search, setSearch] = useState('');
-  const [overrides, setOverrides] = useState(readOverrides);
+  const [overrides, setOverrides] = useState(() => readOnly ? {} : readOverrides());
   const [storageError, setStorageError] = useState(false);
   const q = useQuery({
-    queryKey: ['plan'],
-    queryFn: () => request<{ plan: Plan | null }>('GET', '/api/plan'),
+    queryKey: readOnly ? ['shared-plan', shareToken] : ['plan'],
+    queryFn: () => readOnly
+      ? request<{ plan: Plan | null }>('POST', '/api/plan/share', { token: shareToken })
+      : request<{ plan: Plan | null }>('GET', '/api/plan'),
     gcTime: 0,
     retry: false,
   });
@@ -46,7 +49,7 @@ export function PlanPage() {
     return override?.base === slot[2] && STATUSES.includes(override.status) ? override.status : slot[2];
   }
   function changeStatus(slot: Slot, status: string) {
-    if (!STATUSES.includes(status)) return;
+    if (readOnly || !STATUSES.includes(status)) return;
     const next = { ...overrides, [slotKey(slot)]: { base: slot[2], status } };
     try {
       localStorage.setItem(STORAGE, JSON.stringify(next));
@@ -107,8 +110,8 @@ export function PlanPage() {
   const selectedLabel = filter === 'all' ? '전체 일정' : stages.find(s => s.status === filter)?.label ?? filter;
   const monthLabel = (value: string) => value.slice(0,4)+'년 '+Number(value.slice(5))+'월';
   return <main className={styles.page}>
-    <div className={styles.hero}><div><p className={styles.eyebrow}>PLAN / PRIVATE</p><h1>{plan.title}</h1><p>{plan.subtitle}</p></div>
-    <a className={styles.link} href={plan.sheetUrl} target="_blank" rel="noopener noreferrer">명단 관리 ↗</a></div>
+    <div className={styles.hero}><div><p className={styles.eyebrow}>{readOnly ? 'PLAN / SHARED · 읽기 전용' : 'PLAN / PRIVATE'}</p><h1>{plan.title}</h1><p>{plan.subtitle}</p></div>
+    {!readOnly && <a className={styles.link} href={plan.sheetUrl} target="_blank" rel="noopener noreferrer">명단 관리 ↗</a>}</div>
     <section className={styles.overview} aria-label="청첩장 모임 진행 현황">
       <div className={styles.overviewHead}>
         <div><p className={styles.eyebrow}>MEETING FLOW</p><h2>모임 진행 현황</h2></div>
@@ -142,21 +145,21 @@ export function PlanPage() {
     {storageError && <p role="alert">상태를 저장하지 못했어요. 브라우저 저장 설정을 확인해 주세요.</p>}
     {months.filter(m => filtered.some(day=>day.date.startsWith(m))).map(m => <section key={m} className={styles.monthSection}><h3>{monthLabel(m)}</h3><div className={styles.days}>{filtered.filter(day=>day.date.startsWith(m)).map(day => <article key={day.date} className={styles.day}>
       <header><time dateTime={day.date}>{new Date(day.date+'T00:00:00+09:00').toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'})}</time><span>{day.region}</span></header>
-      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : <select aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
+      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : readOnly ? <span data-status={statusOf(slot)}>{statusOf(slot)}</span> : <select aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
     </article>)}</div></section>)}
     {visibleCompleted.length>0 && <section className={styles.notes}><h2>Completed · 기존 청모 완료</h2><p className={styles.hint}>완료 날짜가 확인되지 않은 모임</p>{visibleCompleted.map(([time,person],i)=><div className={styles.slot} key={i}><time>{time}</time><div>{person}</div><span data-status="완료">완료</span></div>)}</section>}
     {visibleGifts.length > 0 && <section className={styles.notes}>
       <h2>모청+설선물 명단</h2>
-      <p className={styles.hint}>모바일 청첩장과 설 선물 전달 대상 · 전달을 마치면 완료로 변경하세요.</p>
+      <p className={styles.hint}>모바일 청첩장과 설 선물 전달 대상 · {readOnly ? '공유된 전달 계획입니다.' : '전달을 마치면 완료로 변경하세요.'}</p>
       <div className={styles.giftGroups}>{Array.from(new Set(visibleGifts.map(p => p.relation))).map(relation => {
         const people = visibleGifts.filter(p => p.relation === relation);
         return people.length > 0 && <article key={relation} className={styles.day}><header><strong>{relation}</strong><span>{people.length}명</span></header>
-          {people.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.region}{p.note ? ' · ' + p.note : ''}</small></div><select aria-label={p.name+' 설 선물 상태'} value={giftDone(p) ? '완료' : GIFT} data-status={giftDone(p) ? '완료' : GIFT} onChange={e=>changeStatus(giftSlot(p),e.target.value)}><option value={GIFT}>{GIFT}</option><option value="완료">완료</option></select></div>)}
+          {people.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.region}{p.note ? ' · ' + p.note : ''}</small></div><select disabled={readOnly} aria-label={p.name+' 설 선물 상태'} value={giftDone(p) ? '완료' : GIFT} data-status={giftDone(p) ? '완료' : GIFT} onChange={e=>changeStatus(giftSlot(p),e.target.value)}><option value={GIFT}>{GIFT}</option><option value="완료">완료</option></select></div>)}
         </article>;
       })}</div>
     </section>}
     {visibleCandidates.length > 0 && <section className={styles.notes}><h2>설 선물 조건부 명단 · {visibleCandidates.length}명</h2><p className={styles.hint}>대면 또는 초대 여부 확인 후 전달 결정</p><div className={styles.giftGroups}>{visibleCandidates.map(p => <div className={styles.giftRow} key={p.name}><div><strong>{p.name}</strong><small>{p.relation} · {p.note}</small></div><span>조건부</span></div>)}</div></section>}
     {!filtered.length && !visibleCompleted.length && !visibleGifts.length && !visibleCandidates.length && <p className={styles.hint}>해당 조건의 일정이 없어요.</p>}
-    <details className={styles.notes}><summary>관리 메모 및 저장 안내</summary><p className={styles.hint}>상태 변경은 이 브라우저에 저장되며 명단 관리표와 자동 동기화되지 않습니다.</p><ul>{plan.notes.map(note=><li key={note}>{note}</li>)}</ul></details>
+    {!readOnly && <details className={styles.notes}><summary>관리 메모 및 저장 안내</summary><p className={styles.hint}>상태 변경은 이 브라우저에 저장되며 명단 관리표와 자동 동기화되지 않습니다.</p><ul>{plan.notes.map(note=><li key={note}>{note}</li>)}</ul></details>}
   </main>;
 }

@@ -20,6 +20,12 @@ import { useView, type View } from './lib/useView.ts';
 import styles from './App.module.css';
 
 export function App() {
+  const sharedToken = new URLSearchParams(window.location.hash.slice(1)).get('plan-share');
+  if (sharedToken !== null) return <PlanPage shareToken={sharedToken} />;
+  return <OwnerApp />;
+}
+
+function OwnerApp() {
   const client = useQueryClient();
   const session = useQuery({
     queryKey: ['session'],
