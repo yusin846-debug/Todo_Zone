@@ -99,6 +99,35 @@ function readPlan(shared: boolean) {
     }
     people.bySlot[extra.slot[1]] = extra.people;
   }
+  // Private schedule adjustments preserve the original slot identity and status unless explicitly confirmed.
+  const moves = JSON.parse(process.env.WEDDING_PLAN_MOVES_JSON ?? '[]') as { label: string; date: string; region: string; time: string; status?: string }[];
+  type Day = [string, string, [string, string, string][]];
+  for (const move of moves) {
+    if (!move || typeof move.label !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(move.date) || typeof move.region !== 'string' || typeof move.time !== 'string') continue;
+    const source = (plan.days as Day[]).find(day => day[2].some(slot => slot[1] === move.label));
+    if (!source) continue;
+    const index = source[2].findIndex(slot => slot[1] === move.label);
+    const current = source[2][index];
+    if (!current) continue;
+    const next: [string, string, string] = [move.time, current[1], move.status === '확정' ? '확정' : current[2]];
+    if (source[0] === move.date) {
+      source[1] = move.region;
+      source[2][index] = next;
+    } else {
+      source[2].splice(index, 1);
+      const target = (plan.days as Day[]).find(day => day[0] === move.date);
+      if (target) { target[1] = move.region; target[2].push(next); }
+      else plan.days.push([move.date, move.region, [next]]);
+    }
+  }
+  plan.days = (plan.days as Day[]).filter(day => day[2].length > 0);
+  for (const day of plan.days as Day[]) {
+    const minutes = (time: string) => {
+      const match = time.match(/(\d{1,2}):(\d{2})/);
+      return match ? Number(match[1]) * 60 + Number(match[2]) : 1440;
+    };
+    day[2].sort((a, b) => minutes(a[0]) - minutes(b[0]));
+  }
   plan.days.sort((a: [string], b: [string]) => a[0].localeCompare(b[0]));
   if (shared) return { title: plan.title, subtitle: plan.subtitle, days: plan.days, sheetUrl: '', notes: [], completed, gifts, people, additions };
   return { ...plan, completed, gifts, people, additions };
