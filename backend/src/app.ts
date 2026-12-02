@@ -30,7 +30,8 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
       const plan = JSON.parse(raw);
       const completed = JSON.parse(process.env.WEDDING_PLAN_COMPLETED_JSON ?? '[]');
       const gifts = JSON.parse(process.env.WEDDING_PLAN_GIFTS_JSON ?? '{"fixed":[],"conditional":[]}');
-      return res.json({ plan: { ...plan, completed, gifts } });
+      const people = JSON.parse(process.env.WEDDING_PLAN_PEOPLE_JSON ?? '{"bySlot":{},"incomplete":[],"nonPeople":[]}');
+      return res.json({ plan: { ...plan, completed, gifts, people } });
     } catch {
       return res.status(500).json({ error: { code: 'INTERNAL', message: '계획을 불러오지 못했어요.' } });
     }

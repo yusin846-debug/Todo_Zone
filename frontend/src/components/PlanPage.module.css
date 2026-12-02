@@ -44,3 +44,6 @@
 .giftRow select[data-status="완료"] { background:var(--c-sage); }
 .notes h3 { margin-top:24px; }
 @media(max-width:800px){ .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); } .giftGroups { grid-template-columns:1fr; } }
+
+.metrics .headcount { font-size:12px; color:var(--paper-muted); margin-top:3px; font-variant-numeric:tabular-nums; }
+.filterCount { font-size:11px; opacity:.78; margin-left:6px; white-space:nowrap; font-variant-numeric:tabular-nums; }
