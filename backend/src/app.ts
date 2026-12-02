@@ -83,6 +83,11 @@ function readPlan(shared: boolean) {
   const completed = JSON.parse(process.env.WEDDING_PLAN_COMPLETED_JSON ?? '[]');
   const gifts = JSON.parse(process.env.WEDDING_PLAN_GIFTS_JSON ?? '{"fixed":[],"conditional":[]}');
   const people = JSON.parse(process.env.WEDDING_PLAN_PEOPLE_JSON ?? '{"bySlot":{},"incomplete":[],"nonPeople":[]}');
-  if (shared) return { title: plan.title, subtitle: plan.subtitle, days: plan.days, sheetUrl: '', notes: [], completed, gifts, people };
-  return { ...plan, completed, gifts, people };
+  const additions = JSON.parse(process.env.WEDDING_PLAN_ADDITIONS_JSON ?? '{}') as Record<string, string[]>;
+  for (const [label, names] of Object.entries(additions)) {
+    if (!Array.isArray(names) || !names.every(name => typeof name === 'string')) continue;
+    people.bySlot[label] = [...new Set([...(people.bySlot[label] ?? []), ...names])];
+  }
+  if (shared) return { title: plan.title, subtitle: plan.subtitle, days: plan.days, sheetUrl: '', notes: [], completed, gifts, people, additions };
+  return { ...plan, completed, gifts, people, additions };
 }

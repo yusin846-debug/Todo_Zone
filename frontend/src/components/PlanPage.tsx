@@ -7,7 +7,7 @@ type Slot = [time: string, person: string, status: string];
 type Day = [date: string, region: string, slots: Slot[]];
 type GiftRecipient = { name: string; relation: string; region: string; note: string };
 type PeopleIndex = { bySlot: Record<string, string[]>; incomplete: string[]; nonPeople: string[] };
-type Plan = { title: string; subtitle: string; sheetUrl: string; days: Day[]; notes: string[]; completed?: Slot[]; gifts?: { fixed: GiftRecipient[]; conditional: GiftRecipient[] }; people?: PeopleIndex };
+type Plan = { title: string; subtitle: string; sheetUrl: string; days: Day[]; notes: string[]; completed?: Slot[]; gifts?: { fixed: GiftRecipient[]; conditional: GiftRecipient[] }; people?: PeopleIndex; additions?: Record<string, string[]> };
 type Override = { base: string; status: string };
 type PlanResponse = { plan: Plan | null; syncReady?: boolean; overrides?: Record<string, Override> };
 const STORAGE = 'todo-zone-plan-status-v1';
@@ -77,6 +77,12 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
   const giftSlot = (person: GiftRecipient): Slot => ['설 선물', person.name, GIFT];
   const giftDone = (person: GiftRecipient) => statusOf(giftSlot(person)) === '완료';
   const people = plan.people ?? { bySlot: {}, incomplete: [], nonPeople: [] };
+  const displaySlot = (slot: Slot) => {
+    const extra = plan.additions?.[slot[1]] ?? [];
+    if (!extra.length) return slot[1];
+    const groupStart = slot[1].lastIndexOf(' (');
+    return groupStart < 0 ? slot[1]+'·'+extra.join('·') : slot[1].slice(0,groupStart)+'·'+extra.join('·')+slot[1].slice(groupStart);
+  };
   const isPreparation = (slot: Slot) => people.nonPeople.includes(slot[1]);
   const slots = plan.days.flatMap(day => day[2]).filter(slot => !isPreparation(slot));
   const counts = (status: string) => slots.filter(s => statusOf(s) === status).length + (status === '완료' ? completed.length + gifts.fixed.filter(giftDone).length : status === GIFT ? gifts.fixed.filter(p => !giftDone(p)).length : 0);
@@ -115,7 +121,7 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
   const filtered = plan.days.map(([date, region, entries]) => ({
     date, region, entries: entries.filter(slot => {
       const statusMatch = filter === 'all' || (!isPreparation(slot) && statusOf(slot) === filter) || (isPreparation(slot) && filter === '기존');
-      return statusMatch && matches(date, region, slot[1], slot[0]);
+      return statusMatch && matches(date, region, displaySlot(slot), slot[0]);
     }),
   })).filter(day => day.entries.length > 0 && (month === 'all' || day.date.startsWith(month)));
   const showUndated = month === 'all';
@@ -162,7 +168,7 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
     {sync.isError && <p role="alert">상태를 서버에 저장하지 못했어요. 이전 상태는 그대로 유지됩니다. 다시 시도해 주세요.</p>}
     {months.filter(m => filtered.some(day=>day.date.startsWith(m))).map(m => <section key={m} className={styles.monthSection}><h3>{monthLabel(m)}</h3><div className={styles.days}>{filtered.filter(day=>day.date.startsWith(m)).map(day => <article key={day.date} className={styles.day}>
       <header><time dateTime={day.date}>{new Date(day.date+'T00:00:00+09:00').toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'})}</time><span>{day.region}</span></header>
-      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{slot[1]}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : readOnly ? <span data-status={statusOf(slot)}>{statusOf(slot)}</span> : <select disabled={needsImport||sync.isPending} aria-label={slot[1]+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
+      {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{displaySlot(slot)}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : readOnly ? <span data-status={statusOf(slot)}>{statusOf(slot)}</span> : <select disabled={needsImport||sync.isPending} aria-label={displaySlot(slot)+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}
     </article>)}</div></section>)}
     {visibleCompleted.length>0 && <section className={styles.notes}><h2>Completed · 기존 청모 완료</h2><p className={styles.hint}>완료 날짜가 확인되지 않은 모임</p>{visibleCompleted.map(([time,person],i)=><div className={styles.slot} key={i}><time>{time}</time><div>{person}</div><span data-status="완료">완료</span></div>)}</section>}
     {visibleGifts.length > 0 && <section className={styles.notes}>
