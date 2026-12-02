@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { request } from '../api/client.ts';
 import styles from './PlanPage.module.css';
+import { PlanCalendar } from './PlanCalendar.tsx';
 
 type Slot = [time: string, person: string, status: string];
 type Day = [date: string, region: string, slots: Slot[]];
@@ -166,6 +167,7 @@ export function PlanPage({ shareToken }: { shareToken?: string } = {}) {
     {needsImport && <section className={styles.notes}><h2>공유 동기화 시작</h2><p className={styles.hint}>이 기기의 기존 상태를 서버에 한 번 옮기면 다혜의 공유 화면과 같은 상태를 봅니다. 다른 기기에 이미 저장된 서버 상태는 덮어쓰지 않습니다.</p><div className={styles.listControls}><button type="button" disabled={sync.isPending} onClick={()=>sync.mutate({importing:true,overrides:legacy})}>{sync.isPending?'이전 중…':'동기화 시작 · 기존 상태 이전'}</button></div></section>}
     {readOnly && !syncReady && <p className={styles.hint}>관리자가 동기화를 시작하기 전까지 최초 계획 상태가 표시됩니다.</p>}
     {sync.isError && <p role="alert">상태를 서버에 저장하지 못했어요. 이전 상태는 그대로 유지됩니다. 다시 시도해 주세요.</p>}
+    {filter==='all' && <PlanCalendar days={plan.days.map(([date, region, entries])=>({date,region,entries:entries.map(slot=>({time:slot[0],label:displaySlot(slot),status:statusOf(slot),preparation:isPreparation(slot)}))}))} />}
     {months.filter(m => filtered.some(day=>day.date.startsWith(m))).map(m => <section key={m} className={styles.monthSection}><h3>{monthLabel(m)}</h3><div className={styles.days}>{filtered.filter(day=>day.date.startsWith(m)).map(day => <article key={day.date} className={styles.day}>
       <header><time dateTime={day.date}>{new Date(day.date+'T00:00:00+09:00').toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short',timeZone:'Asia/Seoul'})}</time><span>{day.region}</span></header>
       {day.entries.map((slot,i)=><div className={styles.slot} key={i}><time>{slot[0]}</time><div>{displaySlot(slot)}</div>{slot[2]==='기존'||isPreparation(slot) ? <span data-status="기존">{isPreparation(slot)?'준비':'기존'}</span> : readOnly ? <span data-status={statusOf(slot)}>{statusOf(slot)}</span> : <select disabled={needsImport||sync.isPending} aria-label={displaySlot(slot)+' 상태'} value={statusOf(slot)} data-status={statusOf(slot)} onChange={e=>changeStatus(slot,e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{s}</option>)}</select>}</div>)}

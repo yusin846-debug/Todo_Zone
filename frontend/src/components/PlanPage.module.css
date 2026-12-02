@@ -95,3 +95,42 @@
 .notes summary { cursor:pointer; font-weight:600; }
 .notes[open] summary { margin-bottom:12px; }
 @media(max-width:720px){ .overview { padding:15px; margin-bottom:24px; } .flow { grid-template-columns:repeat(2,minmax(0,1fr)); } .stage { padding:12px; } .stageNumber { font-size:30px; } .sideTracks { grid-template-columns:1fr; } .progressSummary strong { font-size:28px; } .progressSummary span { white-space:normal; } .listControls { width:100%; } .listControls input { flex:1 1 140px; } .stageArrow { display:none; } }
+
+.calendarPanel { margin:0 0 24px; padding:20px; border:1px solid var(--line); border-radius:22px; background:rgba(255,255,255,.025); }
+.calendarHead { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.calendarHead h2 { margin:3px 0; font-family:var(--font-display); font-size:23px; }
+.calendarHead p:not(.eyebrow),.calendarDetail p { color:var(--paper-muted); font-size:12px; margin:4px 0; }
+.calendarToggles { display:flex; gap:6px; }
+.calendarToggles button,.calendarDetailHead button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--surface); color:var(--paper); border-radius:10px; padding:6px 10px; cursor:pointer; }
+.calendarToggles button[aria-pressed=true] { background:var(--c-sage); color:var(--ink); }
+.calendarLegend { display:flex; flex-wrap:wrap; gap:8px 14px; font-size:11px; color:var(--paper-muted); margin-bottom:14px; }
+.calendarLegend span { display:flex; align-items:center; gap:5px; }
+.calendarLegend i { width:10px; height:10px; border-radius:3px; background:var(--avail); }
+[data-availability=open] { --avail:#a9c9a2; }
+[data-availability=one] { --avail:#bacdd3; }
+[data-availability=flex] { --avail:#e0c285; }
+[data-availability=busy] { --avail:#e0a99a; }
+[data-availability=blocked] { --avail:#a7a6b7; }
+[data-availability=past],[data-availability=outside] { --avail:#55584f; }
+.calendarMonths { display:grid; gap:14px; }
+.calendarMonth { min-width:0; }
+.calendarMonth header { display:flex; align-items:baseline; justify-content:space-between; gap:5px; margin-bottom:8px; }
+.calendarMonth header strong { font-size:15px; }
+.calendarMonth header small { font-size:11px; color:var(--c-sage); white-space:nowrap; }
+.calendarGrid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.calendarWeek { text-align:center; font-size:10px; color:var(--paper-muted); padding:3px; }
+.calendarWeek[data-weekend=true] { color:var(--c-salmon); }
+.calendarGrid button { min-width:0; height:39px; border:1px solid transparent; border-radius:7px; background:color-mix(in srgb,var(--avail) 22%,var(--surface)); color:var(--paper); font:inherit; padding:3px 0; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; }
+.calendarGrid button span { font-size:12px; font-weight:650; }
+.calendarGrid button small { font-size:9px; line-height:1; color:var(--avail); }
+.calendarGrid button[aria-pressed=true] { outline:2px solid var(--avail); outline-offset:1px; }
+.calendarGrid button[data-today=true] { border-color:var(--paper); }
+.calendarGrid button[data-availability=past],.calendarGrid button:disabled { opacity:.45; }
+.calendarGrid button:disabled { cursor:default; }
+.calendarGrid button:focus-visible { outline:2px solid var(--paper); outline-offset:1px; }
+.calendarDetail { padding:12px; background:var(--surface); border:1px solid var(--line); border-radius:12px; margin-top:15px; }
+.calendarDetailHead { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+.calendarDetailRow { display:grid; grid-template-columns:65px minmax(0,1fr) auto; gap:7px; align-items:baseline; border-top:1px solid var(--line); padding:8px 0; font-size:12px; }
+.calendarDetailRow time,.calendarDetailRow small { color:var(--paper-muted); font-size:11px; }
+@media(max-width:850px){ .calendarMonths { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
+@media(max-width:540px){ .calendarPanel { padding:12px; } .calendarMonths { grid-template-columns:1fr !important; } .calendarGrid button { height:38px; } }
