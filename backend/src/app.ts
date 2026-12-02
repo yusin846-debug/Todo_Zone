@@ -88,6 +88,18 @@ function readPlan(shared: boolean) {
     if (!Array.isArray(names) || !names.every(name => typeof name === 'string')) continue;
     people.bySlot[label] = [...new Set([...(people.bySlot[label] ?? []), ...names])];
   }
+  // Additional private slots are merged without replacing existing schedule data or status keys.
+  const extraSlots = JSON.parse(process.env.WEDDING_PLAN_EXTRA_SLOTS_JSON ?? '[]') as { date: string; region: string; slot: [string, string, string]; people: string[] }[];
+  for (const extra of extraSlots) {
+    if (!extra || !/^\d{4}-\d{2}-\d{2}$/.test(extra.date) || !Array.isArray(extra.slot) || extra.slot.length !== 3 || !extra.slot.every(value => typeof value === 'string') || !Array.isArray(extra.people) || !extra.people.every(name => typeof name === 'string')) continue;
+    if (!plan.days.some((day: [string, string, [string, string, string][]]) => day[2].some(slot => slot[1] === extra.slot[1]))) {
+      const day = plan.days.find((entry: [string, string, [string, string, string][]]) => entry[0] === extra.date);
+      if (day) { day[1] = extra.region; day[2].push(extra.slot); }
+      else plan.days.push([extra.date, extra.region, [extra.slot]]);
+    }
+    people.bySlot[extra.slot[1]] = extra.people;
+  }
+  plan.days.sort((a: [string], b: [string]) => a[0].localeCompare(b[0]));
   if (shared) return { title: plan.title, subtitle: plan.subtitle, days: plan.days, sheetUrl: '', notes: [], completed, gifts, people, additions };
   return { ...plan, completed, gifts, people, additions };
 }
