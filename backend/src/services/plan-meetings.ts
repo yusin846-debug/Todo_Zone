@@ -11,6 +11,7 @@ export type MeetingPlan = {
   days: Day[];
   people: { bySlot: Record<string, string[]>; incomplete: string[]; nonPeople: string[] };
   completed?: Slot[];
+  additions?: Record<string, string[]>;
   gifts?: { fixed: { name: string }[]; conditional?: { name: string }[] };
 };
 const STATUSES = ['가안', '일정 협의 중', '확정', '조건부', '완료'] as const;
@@ -65,7 +66,14 @@ export async function mergeMeetingChanges(db: Db, plan: MeetingPlan) {
     if (!target) { target = [String(row.date),String(row.region),[]]; plan.days.push(target); }
     // Region is shared by a day; preserve the existing day's region rather than rewriting unrelated meetings.
     target[2].push([String(row.time),label,existing?.slot[2] ?? String(row.base_status)]);
-    plan.people.bySlot[label] = JSON.parse(String(row.people_json)) as string[];
+    const original = plan.people.bySlot[label] ?? [];
+    const next = JSON.parse(String(row.people_json)) as string[];
+    // Preserve the stable label used for status keys, while showing newly added attendees in Plan.
+    if (existing && plan.additions) {
+      const newNames = next.filter(name => !original.includes(name) && !label.includes(name));
+      plan.additions[label] = [...new Set([...(plan.additions[label] ?? []), ...newNames])].filter(name => next.includes(name));
+    }
+    plan.people.bySlot[label] = next;
     if (!plan.people.bySlot[label].length && !plan.people.incomplete.includes(label)) plan.people.incomplete.push(label);
   }
 }

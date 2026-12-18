@@ -122,7 +122,7 @@ async function readPlan(db: Db, shared: boolean) {
       else plan.days.push([move.date, move.region, [next]]);
     }
   }
-  await mergeMeetingChanges(db, { ...plan, completed, gifts, people });
+  await mergeMeetingChanges(db, { ...plan, completed, gifts, people, additions });
   plan.days = (plan.days as Day[]).filter(day => day[2].length > 0);
   for (const day of plan.days as Day[]) {
     const minutes = (time: string) => {

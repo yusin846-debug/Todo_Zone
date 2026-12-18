@@ -57,15 +57,16 @@ describe('scoped wedding meeting integration', () => {
       expect((await put(add).expect(201)).body.meeting).toMatchObject(add);
       expect((await put(add).expect(200)).body.meeting).toMatchObject(add);
       await put({label:'Existing',date:'2026-12-25',time:'18:00',status:'확정'}).expect(200);
-      await put({label:'Existing',status:'완료'}).expect(200);
+      await put({label:'Existing',status:'완료',people:['Existing','Additional']}).expect(200);
       const fresh = request(createApp(db,auth));
       const list = (await fresh.get(apiPath).set('Authorization',`Bearer ${key}`).expect(200)).body.meetings;
       expect(list.filter((item:{label:string})=>item.label==='New group')).toHaveLength(1);
-      expect(list.find((item:{label:string})=>item.label==='Existing')).toMatchObject({date:'2026-12-25',region:'South',time:'18:00',status:'완료',people:['Existing']});
+      expect(list.find((item:{label:string})=>item.label==='Existing')).toMatchObject({date:'2026-12-25',region:'South',time:'18:00',status:'완료',people:['Existing','Additional']});
       expect(list.find((item:{label:string})=>item.label==='Other')).toMatchObject({date:'2026-12-25',time:'13:00',status:'확정'});
       const share = (await fresh.post('/api/plan/share').send({token:other}).expect(200)).body;
       expect(share.plan.days.flatMap((day:[string,string,unknown[]])=>day[2])).toContainEqual(['미정','New group','확정']);
       expect(share.plan.sheetUrl).toBe('');
+      expect(share.plan.additions.Existing).toEqual(['Additional']);
       expect(Object.values(share.overrides)).toContainEqual({base:'가안',status:'완료'});
       // The read-only capability cannot mutate a plan.
       await fresh.put(apiPath).send({token:other,label:'Other',status:'완료'}).expect(401);
