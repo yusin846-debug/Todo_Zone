@@ -6,6 +6,7 @@ import type { Db } from './db/client.ts';
 import { errorHandler } from './errors.ts';
 import { apiRoutes } from './routes.ts';
 import { authHandlers, type AuthConfig } from './auth.ts';
+import { meetingRoutes, mergeMeetingChanges } from './services/plan-meetings.ts';
 import { planSyncReady, readPlanOverrides, savePlanOverrides, initializePlanSync } from './services/plan-sync.ts';
 
 // 서버 설정만 담당한다. 포트에 붙이는 일은 index.ts가 한다 (테스트에서 app만 쓰기 위해).
@@ -17,6 +18,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
     app.get('/api/auth/session', handlers.session);
     app.post('/api/auth/login', handlers.login);
     app.post('/api/auth/logout', handlers.logout);
+    app.use('/api/plan/integration', meetingRoutes(db, () => readPlan(db, false)));
     // Read-only capability: no session, board, agent or mutation access.
     app.post('/api/plan/share', async (req, res) => {
       res.set('Cache-Control', 'private, no-store');
@@ -29,7 +31,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
         return res.status(403).json({ error: { code: 'FORBIDDEN', message: '유효하지 않은 공유 링크예요.' } });
       }
       try { 
-        const plan = readPlan(true);
+        const plan = await readPlan(db, true);
         const syncReady = await planSyncReady(db);
         const overrides = syncReady ? await readPlanOverrides(db, plan) : {};
         return res.json({ plan, syncReady, overrides });
@@ -45,7 +47,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
   app.get('/api/plan', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-      const plan = auth ? readPlan(false) : null;
+      const plan = auth ? await readPlan(db, false) : null;
       const syncReady = !!auth && await planSyncReady(db);
       const overrides = syncReady ? await readPlanOverrides(db, plan) : {};
       return res.json({ plan, syncReady, overrides });
@@ -55,7 +57,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
   // Explicit, owner-authorized initialization only. Normal reads never run DDL.
   app.post('/api/plan/sync', async (req, res) => {
     if (!auth) return res.sendStatus(403);
-    const plan = readPlan(false);
+    const plan = await readPlan(db, false);
     if (!plan) return res.sendStatus(404);
     await initializePlanSync(db);
     await savePlanOverrides(db, plan, req.body?.overrides, true);
@@ -63,7 +65,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
   });
   app.patch('/api/plan/status', async (req, res) => {
     if (!auth) return res.sendStatus(403);
-    const plan = readPlan(false);
+    const plan = await readPlan(db, false);
     if (!plan) return res.sendStatus(404);
     if (!(await planSyncReady(db))) return res.status(409).json({error:{code:'VALIDATION',message:'먼저 계획 동기화를 시작해 주세요.'}});
     await savePlanOverrides(db, plan, req.body?.overrides, false);
@@ -76,7 +78,7 @@ export function createApp(db: Db, auth?: AuthConfig, planner?: AgentPlanner) {
 }
 
 // Plan values stay on the server. Shared viewers receive only the planning data.
-function readPlan(shared: boolean) {
+async function readPlan(db: Db, shared: boolean) {
   const raw = process.env.WEDDING_PLAN_JSON;
   if (!raw) return null;
   const plan = JSON.parse(raw);
@@ -120,6 +122,7 @@ function readPlan(shared: boolean) {
       else plan.days.push([move.date, move.region, [next]]);
     }
   }
+  await mergeMeetingChanges(db, { ...plan, completed, gifts, people });
   plan.days = (plan.days as Day[]).filter(day => day[2].length > 0);
   for (const day of plan.days as Day[]) {
     const minutes = (time: string) => {

@@ -92,3 +92,13 @@ API 오류는 `server_failure` 구조화 로그에 `phase`와 오류 코드를 �
 ## 세션
 
 7일 만료, HttpOnly·Secure·SameSite=Strict 쿠키, DB 세션 폐기, 동일 출처 쓰기 검사. 로그인 시도는 DB에 공유되어 15분에 10회로 제한된다. 원격 Card·Project·Area 변경은 write transaction으로 처리한다.
+
+## 청모 외부 연동 (D-101)
+
+`npm run plan:key:setup -w backend`를 실행하면 git 제외 파일 `backend/.env.plan-integration`에 신규 무작위 키와 해시가 만들어진다. 기존 파일을 덮어쓰지 않는다. **해시만** Production의 `WEDDING_PLAN_API_KEY_HASH`에 민감 환경 변수로 등록하고 재배포한다. 키 원문은 승인된 비밀 저장소에 보관하고 채팅·명령 인자·URL·로그에 넣지 않는다. 환경 변수가 없으면 외부 API는 503을 반환한다. 키 교체 또는 제거 후 재배포하면 이전 키의 접근을 차단한다(기존 배포 URL은 별도로 보호하거나 비활성화한다). 소유자 비밀번호 변경은 위 비밀번호 설정 절차를 사용하고 `AUTH_PASSWORD_HASH`/`AUTH_SESSION_SECRET` 두 값을 교체한 뒤 재배포한다. 청모 키는 로그인 비밀번호와 독립적이다.
+
+- `GET /api/plan/integration/meetings`: 청모 목록(라벨·날짜·시간·지역·상태·알려진 참석자만).
+- `PUT /api/plan/integration/meetings`: JSON `{ "label": "예시 모임", "date": "2027-01-10", "time": "저녁", "status": "확정", "people": ["예시"], "region": "미정" }`. 기존 라벨은 전달한 필드만 변경, 새 라벨은 날짜·시간·상태 필수. 정확한 시간 미정이면 `미정`. 동일 라벨 재시도는 중복 생성하지 않는다. 모임 이외 준비·선물·기존 완료 명단은 수정할 수 없다.
+- `Authorization: Bearer` 헤더로 키를 보낸다. GET/PUT 외 경로와 삭제는 지원하지 않는다. 잘못된 키는 401, 유효하지 않은 입력·충돌은 400, 환경 미설정은 503.
+- 인증된 PUT에서만 독립적인 `wedding_plan_meetings` 테이블과 상태 동기화 테이블을 준비한다. 기존 DB 테이블을 삭제·재작성하지 않는다. 운영 연결·백업/복구 지점을 확인할 것. 이미 같은 날에 다른 일정이 있으면 그 날의 지역 이름은 유지된다(일자 단위 지역 표시).
+- 토큰을 브라우저 세션 또는 읽기 전용 공유 토큰으로 사용하지 않는다. 외부 에이전트에 연결할 경우 해당 에이전트의 안전한 비밀 저장소를 사용하고 명시적 요청에만 쓰기를 수행한다. API 배포 자체가 ChatGPT 연결을 자동 생성하지 않는다.
